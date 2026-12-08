@@ -33,23 +33,49 @@ sudo make altinstall
 ```
 
 ## Step 2: Create Portable Package on Source Board
+
+Don't tar `/usr/local` as-is. An untrimmed RK3568 package measured 113 MB (393 MB unpacked), and almost all of it is not needed on a target board:
+
+| What | Size (unpacked) | Why it can go |
+| :--- | :--- | :--- |
+| `libpython3.12.a`, twice (`lib/` and `lib/python3.12/config-3.12-*/`) | 159 MB | Static lib, only for building C extensions / embedding |
+| `lib/python3.12/test` + its `__pycache__` | 121 MB | Python's own test suite |
+| `__pycache__` of the stdlib (3 `.pyc` per module: plain, `opt-1`, `opt-2`) | 38 MB | Python rebuilds `.pyc` files on first import |
+| debug symbols in `bin/python3.12` | ~27 MB | `strip` removes them (33 MB → ~6 MB) |
+
+Copy the install into a separate folder, trim the copy, then pack it. `/usr/local` on the source board stays untouched:
+
 ```bash
-# Create archive from /usr/local
+P=~/python-pkg
+rm -rf $P && mkdir -p $P/bin $P/lib $P/include $P/share/man/man1
 cd /usr/local
-sudo tar czf ~/python-3.12.5-$(uname -m).tar.gz \
-    bin/python3.12 \
-    bin/pip3.12 \
-    bin/idle3.12 \
-    bin/pydoc3.12 \
-    bin/python3.12-config \
-    lib/python3.12/ \
-    lib/libpython3.12* \
-    include/python3.12/ \
-    share/man/man1/python3.12*
+cp -a bin/python3.12 bin/pip3.12 bin/idle3.12 bin/pydoc3.12 bin/python3.12-config $P/bin/
+cp -a lib/python3.12 lib/libpython3.12* $P/lib/
+cp -a include/python3.12 $P/include/
+cp -a share/man/man1/python3.12* $P/share/man/man1/
+
+# Trim: test suite, static lib, bytecode cache, debug symbols
+cd $P
+rm -rf lib/python3.12/test lib/python3.12/idlelib/idle_test \
+       lib/python3.12/tkinter lib/python3.12/turtledemo \
+       lib/python3.12/lib-dynload/_test* lib/python3.12/lib-dynload/_ctypes_test* \
+       lib/python3.12/lib-dynload/xxlimited*
+rm -f  lib/libpython3.12.a lib/python3.12/config-3.12-*/libpython3.12.a
+find . -name __pycache__ -prune -exec rm -rf {} +
+strip bin/python3.12 lib/python3.12/lib-dynload/*.so
+
+# Pack with root ownership: without --owner/--group the tarball keeps your UID,
+# and on the target that UID may belong to a system user (seen: dhcpcd owning /usr/local)
+tar --owner=0 --group=0 --numeric-owner -czf ~/python-3.12.5-$(uname -m).tar.gz -C $P .
 
 # Check archive size
 ls -lh ~/python-3.12.5-*.tar.gz
 ```
+<!-- UNVERIFIED: needs a check on real hardware -->
+
+The same trimming, applied to the [aarch64 cross-build](./cross-compile-python-aarch64-buildroot.md#5-check-the-binary-and-build-the-package), gives a 14 MB package. Without `libpython3.12.a` you can't build C extensions on the target; build wheels on the source board instead, see [Wheel Management](./whl_managment.md). `lib/python3.12/site-packages` is copied as-is, so anything you `pip install`ed on the source board ships too.
+
+The package still depends on the target having the same system libraries as the source board (Step 3). A Buildroot target has no `apt` and is missing several of them (`libffi.so.7`, `libbz2.so.1.0`, `liblzma.so.5`, `libncursesw.so.6`): use the self-contained [aarch64 Buildroot package](./cross-compile-python-aarch64-buildroot.md) for those boards.
 
 ## Step 3: Install Dependencies on Target Board
 On the target board, install required runtime libraries:
