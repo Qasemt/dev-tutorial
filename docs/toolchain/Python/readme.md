@@ -151,8 +151,8 @@ python3 -m pip install debugpy
 
 ---
 
-See also: [Python install script for the "rk_a" Rockchip board](board/rk_a/readme.md)
+See also: [Python install script for the "rk_a" Rockchip board](./board/rk_a/readme.md) — installs a step 2 package on a Debian/Ubuntu board (needs `apt`)
 
-See also: [Cross-compile Python 3.12 for 32-bit ARM (RK3506G2)](./cross-compile-python-armhf.md) — for boards with no compiler or `apt`
+See also: [Cross-compile Python 3.12 for 32-bit ARM (RK3506G2)](./cross-compile-python-armhf.md) — 32-bit Buildroot boards (`uname -m` = `armv7l`) with no compiler or `apt`
 
-See also: [Cross-compile Python 3.12 for 64-bit ARM Buildroot (RK3568)](./cross-compile-python-aarch64-buildroot.md) — aarch64 Buildroot boards
+See also: [Cross-compile Python 3.12 for 64-bit ARM Buildroot (RK3568)](./cross-compile-python-aarch64-buildroot.md) — 64-bit Buildroot boards (`uname -m` = `aarch64`) with no compiler or `apt`

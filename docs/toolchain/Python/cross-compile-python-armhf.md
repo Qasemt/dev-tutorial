@@ -4,6 +4,8 @@ Build Python 3.12.5 on an x86_64 Linux PC with the board's `arm-none-linux-gnuea
 
 Use this when the board has no compiler and no `apt` (Buildroot rootfs), so the native build in [Python on Boards](./readme.md) can't run on it.
 
+**32-bit boards only.** Check with `uname -m` on the board: this page is for `armv7l`. If it says `aarch64` (RK3568, RK3588, ...), the armhf package won't run there: use [Cross-compile Python 3.12 for 64-bit ARM Buildroot](./cross-compile-python-aarch64-buildroot.md) instead.
+
 **Tested with:**
 
 | | |
@@ -185,7 +187,7 @@ rm -f  lib/libpython3.12.a lib/python3.12/config-3.12-arm-linux-gnueabihf/libpyt
 find . -name __pycache__ -prune -exec rm -rf {} +
 $STRIP bin/python3.12 lib/python3.12/lib-dynload/*.so lib/*.so*
 
-tar czf $W/python-3.12.5-armhf.tar.gz .
+tar --owner=0 --group=0 --numeric-owner -czf $W/python-3.12.5-armhf.tar.gz .
 ls -lh $W/python-3.12.5-armhf.tar.gz
 ```
 
@@ -253,7 +255,8 @@ As root, `ensurepip` also prints the `Running pip as the 'root' user` warning. I
 | :--- | :--- |
 | `version 'GLIBC_2.33' not found` | Board glibc is older than the toolchain's. Build with the board SDK's toolchain. |
 | `-bash: python3.12: command not found` | `/usr/local/bin` isn't on `PATH`. Confirm with `/usr/local/bin/python3.12 --version`, then add it to `PATH` (step 6). |
-| `/usr/local/bin/python3.12: No such file or directory` although `ls` shows the file | Usually a missing loader: the board has no `/lib/ld-linux-armhf.so.3` (soft-float or musl rootfs). Check with `ls /lib/ld-*`. |
+| `/usr/local/bin/python3.12: No such file or directory` although `ls` shows the file | Usually a missing loader: the board has no `/lib/ld-linux-armhf.so.3`. Most often the board is 64-bit (`uname -m` says `aarch64`), so use the [aarch64 page](./cross-compile-python-aarch64-buildroot.md); otherwise a soft-float or musl rootfs. Check with `ls /lib/ld-*`. |
+| `/usr/local` owned by `dhcpcd` or another system user after extracting | The tarball was packed without `--owner=0 --group=0` and kept the PC's UID. Fix with `chown -R root:root /usr/local`, and repack (step 5). |
 | `libssl.so.3: cannot open shared object file` | The libs weren't copied into `/usr/local/lib` (step 5), or Python was built without the `-rpath,/usr/local/lib` flag. Workaround: `export LD_LIBRARY_PATH=/usr/local/lib`. |
 | `pip` fails with `CERTIFICATE_VERIFY_FAILED` | No CA bundle under `/etc/ssl` on the board. Copy one there, or point `SSL_CERT_FILE` at it. |
 | `configure: error: "..." has incompatible version 3.11 (expected: 3.12)` | `--with-build-python` points at a host Python that isn't 3.12. Build the native 3.12 first (see Prerequisites). |
