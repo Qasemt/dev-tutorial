@@ -1280,7 +1280,53 @@ opt-level = 2
 
 ⚠️ Do not measure speed on a debug build. Always use `--release` for a benchmark.
 
-**2. `target/` grows to many GB.** Run `cargo clean` from time to time. With many projects, share one build directory: set `CARGO_TARGET_DIR` in your shell profile.
+**2. `target/` grows to many GB.** A real case: two workspaces had about 20 GB each in `target/`. Cargo uses disk space to make the next build fast, and it never deletes old output. The causes:
+
+| Cause | What you see |
+| :--- | :--- |
+| Full debug info for every dependency, linked into every binary | Each binary in `target/debug/` is 100–350 MB. In one 110 MB binary, 74% was debug info |
+| Incremental cache | `target/debug/incremental/`: 8 GB of 18 GB in the real case |
+| Old output stays. A new dependency version, other features, `cargo test`, or `rustup update` adds a new copy | Two `libtokio-*.rlib` files in `target/debug/deps/` |
+| Each project has its own `target/` | The same crates compile again in each project |
+
+Fix it in this order:
+
+- **Remove debug info from the dependencies.** Your own crates keep full debug info, so CodeLLDB still steps through your code. In a workspace, put this in the root `Cargo.toml`. Cargo ignores `[profile]` in a member crate.
+
+  ```toml
+  [profile.dev.package."*"]
+  debug = false
+  ```
+
+  ⚠️ If you also use tip 1, put `opt-level = 2` and `debug = false` in one `[profile.dev.package."*"]` table. Two tables with the same name are a TOML error.
+
+  If you do not use a debugger and a backtrace with file and line is enough, also set this:
+
+  ```toml
+  [profile.dev]
+  debug = "line-tables-only"
+  ```
+
+  The first build after a profile change is a full build.
+
+- **Delete only the old output with `cargo-sweep`.** The recent output stays, so the next build is still fast. Install it once:
+
+  ```bash
+  cargo install cargo-sweep
+  ```
+
+  | Command | What it does |
+  | :--- | :--- |
+  | `cargo sweep --dry-run --time 14` | Shows what it deletes. It deletes nothing |
+  | `cargo sweep --time 14` | Deletes output older than 14 days |
+  | `cargo sweep --installed` | Deletes output from toolchains that are not installed now, for example after `rustup update` |
+  | `cargo sweep --recursive --time 14 <FOLDER>` | Does the same for all projects under `<FOLDER>` |
+
+- **A project you do not touch for weeks:** run `cargo clean`. It deletes all of `target/`, so the next build is a full build.
+
+- **Incremental cache:** `incremental = false` under `[profile.dev]` removes it. But then each small change rebuilds the full crate. Use it on a CI or build server, not on your work machine.
+
+- **One build directory for all projects:** set `CARGO_TARGET_DIR` in your shell profile. Crates with the same version and features then compile only once. ⚠️ Two builds at the same time then wait for each other, because Cargo locks the build directory.
 
 **3. Pin the compiler version** for the project. Then every machine and CI uses the same Rust. Put this in `rust-toolchain.toml` in the project root:
 
