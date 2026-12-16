@@ -23,6 +23,7 @@ A desk reference to learn Rust step by step and to find a syntax or command fast
 - 🧵 [Threads and smart pointers](#concurrency)
 - 🏛️ [Sample: clean architecture](#clean-architecture)
 - 🔧 [Cross-compile for ARM boards](#cross-compile)
+- 💎 [Field tips](#field-tips)
 - 🩺 [Compiler errors you will see first](#compiler-errors)
 - 🔗 [Resources](#resources)
 
@@ -1259,6 +1260,118 @@ Build on the x86_64 host, then copy the binary to the board. Install the matchin
 <!-- UNVERIFIED: needs a check on real hardware -->
 
 💡 The [`cross`](https://github.com/cross-rs/cross) tool (`cargo install cross`) does the build in a Docker container that has the correct linker. Then you call `cross build --target <TARGET>` instead of `cargo build`.
+
+---
+
+<a id="field-tips"></a>
+
+## 💎 Field tips
+
+Small things that the official docs do not say loudly. You usually learn them after a problem.
+
+### ⚙️ Build and tools
+
+**1. Fast debug runs.** A debug build is often 10–100× slower than release, and most of the time goes into dependencies. Optimize the dependencies once; your own code still compiles fast:
+
+```toml
+[profile.dev.package."*"]
+opt-level = 2
+```
+
+⚠️ Do not measure speed on a debug build. Always use `--release` for a benchmark.
+
+**2. `target/` grows to many GB.** Run `cargo clean` from time to time. With many projects, share one build directory: set `CARGO_TARGET_DIR` in your shell profile.
+
+**3. Pin the compiler version** for the project. Then every machine and CI uses the same Rust. Put this in `rust-toolchain.toml` in the project root:
+
+```toml
+[toolchain]
+channel = "1.99"
+```
+
+**4. Build with no internet** (lab network, slow mirror). Run `cargo vendor` once on a machine with internet. It copies all crates into `vendor/` and prints a config block — put that block in `.cargo/config.toml`. After that:
+
+```bash
+cargo build --offline
+```
+
+**5. Clippy while you type.** In VS Code settings, set `rust-analyzer.check.command` to `clippy`.
+
+**6. Why is the build so big?**
+
+| Command | What it shows |
+| :--- | :--- |
+| `cargo tree -d` | Crates that are in the build in more than one version |
+| `cargo tree -i <CRATE>` | Which dependency pulls `<CRATE>` in |
+| `cargo build --timings` | An HTML report: which crate takes the most build time |
+
+### 🦀 Code
+
+**7. A hidden deadlock in `match`.** The lock guard lives to the end of the `match` block. A second `lock()` inside the block waits forever:
+
+```rust
+use std::collections::HashMap;
+use std::sync::Mutex;
+
+fn main() {
+    let m = Mutex::new(HashMap::from([(1, "a")]));
+
+    match m.lock().unwrap().get(&1) {
+        _ => assert!(m.try_lock().is_err()), // ❌ still locked: `m.lock()` here = deadlock
+    }
+
+    let v = m.lock().unwrap().get(&1).copied(); // ✅ copy the value out first
+    match v {
+        _ => assert!(m.try_lock().is_ok()), // the lock is free
+    }
+}
+```
+
+**8. `as` cuts numbers silently.** No error, no panic. Use `try_from` when the value can be out of range:
+
+```rust
+fn main() {
+    assert_eq!(300_i32 as u8, 44); // ⚠️ silently wrong
+    assert!(u8::try_from(300_i32).is_err()); // ✅ you get an error to handle
+}
+```
+
+**9. `HashMap` order is random.** A test that depends on the order passes sometimes and fails sometimes. Use `BTreeMap` when you need a fixed order.
+
+**10. `dbg!` gives back its value.** Put it around part of an expression, and the expression still works:
+
+```rust
+fn main() {
+    let a = 5;
+    let y = dbg!(a * 2) + 1; // prints `[src/main.rs:3:13] a * 2 = 10` to stderr
+    assert_eq!(y, 11);
+}
+```
+
+**11. Skeleton first.** Write `todo!()` as a function body. The project compiles, and the function panics only if something calls it. Then fill in the functions one by one.
+
+**12. When the borrow checker blocks you:** use `.clone()`, make the program work, then optimize. In a tree or a graph, keep indexes into a `Vec` instead of references between nodes.
+
+### 🔧 Boards
+
+**13. A small release binary:**
+
+```toml
+[profile.release]
+opt-level = "z"    # optimize for size
+lto = true
+codegen-units = 1  # slower build, smaller and faster binary
+panic = "abort"    # no unwind code; a panic stops the process
+strip = true
+```
+
+⚠️ With `panic = "abort"`, a panic in a thread stops the whole process, and `catch_unwind` does not work.
+
+**14. A crash on the board.** Run the program with `RUST_BACKTRACE=1` to see the full call stack of a panic:
+
+```bash
+RUST_BACKTRACE=1 ./my_app
+```
 
 ---
 
