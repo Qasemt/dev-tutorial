@@ -9,6 +9,7 @@
   <a href="#python">Python</a> ·
   <a href="#nodejs--electron">Node.js & Electron</a> ·
   <a href="#go">Go</a> ·
+  <a href="#rust">Rust</a> ·
   <a href="#electronics">Electronics</a> ·
   <a href="#cicd">CI/CD</a> ·
   <a href="#other">Other</a>
@@ -65,6 +66,12 @@
 | [Go bin Configuration](./golang/golang_bin_config.md) | Download and PATH setup |
 | [GoMock](./golang/gmock.md) | Mock generation for tests |
 | [GoReleaser Config](./golang/goreleaser_config.md) | Cross-compiling releases, incl. Raspberry Pi |
+
+## Rust
+
+| Page | Notes |
+| :--- | :--- |
+| [Rust Handbook](./rust/rust-handbook.md) | Learning path + desk reference: ownership, errors, traits, iterators, tests, threads, clean-architecture sample, ARM cross-compile, common compiler errors |
 
 ## Electronics
 
