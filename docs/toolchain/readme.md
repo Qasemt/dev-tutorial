@@ -72,6 +72,7 @@
 | Page | Notes |
 | :--- | :--- |
 | [Rust Handbook](./rust/rust-handbook.md) | Learning path + desk reference: ownership, errors, traits, iterators, tests, threads, clean-architecture sample, ARM cross-compile, common compiler errors |
+| [Slint Dashboard for Linux Boards](./rust/slint-board-dashboard.md) | Native board UI with Slint: live CPU/RAM/temp, `linuxkms` (no X11/Wayland), ARM64 build, boot scripts *(code not yet tested)* |
 
 ## Electronics
 
