@@ -469,6 +469,41 @@ fn main() {
 }
 ```
 
+#### 🏷️ What is `#[derive(Debug, Clone, PartialEq)]`?
+
+`#[...]` is an **attribute**: an instruction to the compiler about the next item.
+`derive` tells the compiler: "write the code for these traits for me". With no `derive`, a new struct can do almost nothing — you cannot print it, copy it, or compare it.
+
+```rust
+#[derive(Debug, Clone, PartialEq)]
+struct Point {
+    x: f64,
+    y: f64,
+}
+
+fn main() {
+    let a = Point { x: 1.0, y: 2.0 };
+    println!("{a:?}"); // Debug     → Point { x: 1.0, y: 2.0 }
+    let b = a.clone(); // Clone     → a new copy; `a` is still valid
+    println!("{}", a == b); // PartialEq → true
+}
+```
+
+| Trait in `derive` | What it lets you do | The error without it |
+| :--- | :--- | :--- |
+| `Debug` | Print with `{:?}` or `dbg!` | `E0277: Point doesn't implement Debug` |
+| `Clone` | Make a copy with `.clone()` | `E0599: no method named clone found` |
+| `PartialEq` | Compare with `==` and `!=` | `E0369: binary operation == cannot be applied` |
+
+📌 Rules:
+
+- `derive` works only if **all fields** have the same trait. All `f64` fields are `Clone`, so `Point` can be `Clone`.
+- Add only the traits you need. `#[derive(Debug)]` is a good default on almost every type.
+- `Copy` is not possible for a struct with a `String` or `Vec` field (`E0204`).
+- `Eq` is not possible with an `f64` field, because `NaN != NaN` (`E0277`). This is why `Point` has `PartialEq` but not `Eq`.
+
+The full list of derivable traits is in [Traits you will use every day](#traits).
+
 | Receiver | Meaning |
 | :--- | :--- |
 | `&self` | Read only. Use this by default |
