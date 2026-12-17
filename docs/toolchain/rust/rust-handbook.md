@@ -616,7 +616,147 @@ fn main() {
 
 💡 `main` can return `Result<(), Box<dyn Error>>`. Then you can use `?` in `main`.
 
-📦 For real projects, two crates are common: [`anyhow`](https://docs.rs/anyhow) for applications and [`thiserror`](https://docs.rs/thiserror) for libraries.
+### 🛠️ A custom error type
+
+`Box<dyn Error>` is good for a small tool. In a larger program, make your own error type. Then the caller can see **which** error happened and handle each case differently.
+
+A custom error has four parts:
+
+| Part | Why |
+| :--- | :--- |
+| 1. An `enum` with `#[derive(Debug)]` | One variant per failure. A variant can hold data or wrap another error |
+| 2. `impl fmt::Display` | The message for the user (`{e}`) |
+| 3. `impl std::error::Error` | Makes it a real error. `source()` gives the cause: the wrapped error |
+| 4. `impl From<OtherError>` | Lets `?` change `OtherError` into your error automatically |
+
+```rust
+use std::error::Error;
+use std::fmt;
+use std::io;
+use std::num::ParseIntError;
+
+// 1. One enum: one variant per failure.
+#[derive(Debug)]
+enum ConfigError {
+    Io(io::Error),           // wraps a std error
+    BadPort(ParseIntError),  // wraps a std error
+    Missing(String),         // our own case, with data
+}
+
+// 2. Display: the message for the user.
+impl fmt::Display for ConfigError {
+    fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
+        match self {
+            ConfigError::Io(_) => write!(f, "cannot read the config file"),
+            ConfigError::BadPort(_) => write!(f, "the port is not a number from 0 to 65535"),
+            ConfigError::Missing(key) => write!(f, "the key '{key}' is missing"),
+        }
+    }
+}
+
+// 3. Error: makes it a real error type. `source` gives the cause.
+impl Error for ConfigError {
+    fn source(&self) -> Option<&(dyn Error + 'static)> {
+        match self {
+            ConfigError::Io(e) => Some(e),
+            ConfigError::BadPort(e) => Some(e),
+            ConfigError::Missing(_) => None,
+        }
+    }
+}
+
+// 4. From: lets `?` change a std error into ConfigError automatically.
+impl From<io::Error> for ConfigError {
+    fn from(e: io::Error) -> Self {
+        ConfigError::Io(e)
+    }
+}
+
+impl From<ParseIntError> for ConfigError {
+    fn from(e: ParseIntError) -> Self {
+        ConfigError::BadPort(e)
+    }
+}
+
+fn parse_port(text: &str) -> Result<u16, ConfigError> {
+    let value = text
+        .lines()
+        .find_map(|l| l.strip_prefix("port="))
+        .ok_or_else(|| ConfigError::Missing("port".into()))?;
+    let port = value.trim().parse::<u16>()?; // ParseIntError → ConfigError (From)
+    Ok(port)
+}
+
+fn load_port(path: &str) -> Result<u16, ConfigError> {
+    let text = std::fs::read_to_string(path)?; // io::Error → ConfigError (From)
+    parse_port(&text)
+}
+
+fn main() {
+    for input in ["port=8080", "port=99999", "name=rk01"] {
+        match parse_port(input) {
+            Ok(p) => println!("✅ port {p}"),
+            Err(ConfigError::Missing(key)) => println!("⚠️ no {key}: use 80"), // handle one case
+            Err(e) => println!("❌ {e}"),
+        }
+    }
+
+    if let Err(e) = load_port("/nonexistent/app.conf") {
+        println!("❌ {e}");
+        if let Some(cause) = e.source() {
+            println!("   caused by: {cause}");
+        }
+    }
+}
+```
+
+Output:
+
+```text
+✅ port 8080
+❌ the port is not a number from 0 to 65535
+⚠️ no port: use 80
+❌ cannot read the config file
+   caused by: No such file or directory (os error 2)
+```
+
+📌 Look at the `match` in `main`: the caller handles `Missing` (it uses a default value) and only prints the other errors. With `Box<dyn Error>` you cannot do this easily.
+
+### ⚡ The same error with `thiserror`
+
+Parts 2, 3, and 4 are always the same pattern. The [`thiserror`](https://docs.rs/thiserror) crate writes them for you. Add it to the project:
+
+```bash
+cargo add thiserror
+```
+
+```rust
+use thiserror::Error;
+
+#[derive(Debug, Error)]
+enum ConfigError {
+    #[error("cannot read the config file")] // = Display
+    Io(#[from] std::io::Error), // #[from] = From + source()
+
+    #[error("the port is not a number from 0 to 65535")]
+    BadPort(#[from] std::num::ParseIntError),
+
+    #[error("the key '{0}' is missing")] // {0} = the first field
+    Missing(String),
+}
+```
+
+This enum works the same as the long version above. `parse_port`, `load_port`, and `main` do not change.
+Tested with `thiserror 2.0.21`.
+
+💎 **Field tip: do not print the cause two times.** Write either `#[error("bad port: {0}")]` (the cause is in the message) **or** keep the cause in `source()` — not both. Tools that print the full error chain (for example `anyhow`) show `source()` on a new line. With both, the same text shows two times.
+
+| Crate | Use it in | Why |
+| :--- | :--- | :--- |
+| [`thiserror`](https://docs.rs/thiserror) | A **library**, or any module with its own error type | The caller can `match` on each variant |
+| [`anyhow`](https://docs.rs/anyhow) | An **application** (`main`, CLI tools) | One error type for everything; add context with `.context("reading config")?` |
+
+✅ A common pair: `thiserror` in your library modules, `anyhow` in `main`.
 
 ---
 
