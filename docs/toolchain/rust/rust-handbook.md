@@ -81,8 +81,7 @@ Do not skip ownership (week 2). All the other topics use it.
    rustup component add clippy rustfmt rust-src
    ```
 
-5. In VS Code, install the **rust-analyzer** extension (`rust-lang.rust-analyzer`).
-   For a debugger, install **CodeLLDB** (`vadimcn.vscode-lldb`).
+5. Install the VS Code extensions. See [VS Code extensions](#vscode-extensions) below.
 
 <details><summary><b>rustup cheatsheet</b></summary>
 
@@ -100,6 +99,63 @@ Do not skip ownership (week 2). All the other topics use it.
 </details>
 
 💡 The offline docs (`rustup doc`) work on a machine with no internet. This is useful on a lab network.
+
+<a id="vscode-extensions"></a>
+
+### 🧩 VS Code extensions
+
+| | Extension | ID | What it gives you |
+| :--- | :--- | :--- | :--- |
+| ✅ Must | **rust-analyzer** | `rust-lang.rust-analyzer` | Completion, go to definition, inline types, errors while you type, refactors. The official Rust language server |
+| ✅ Must | **CodeLLDB** | `vadimcn.vscode-lldb` | Debugger: breakpoints, variables, step through code |
+| 👍 Good | **Even Better TOML** | `tamasfe.even-better-toml` | Syntax and checks for `Cargo.toml` and other `.toml` files |
+| 👍 Good | **Dependi** | `fill-labs.dependi` | Shows the latest version of each crate in `Cargo.toml` |
+| 👍 Good | **Error Lens** | `usernamehw.errorlens` | Shows the compiler message on the same line as the error |
+| 🎨 Slint only | **Slint** | `Slint.slint` | Syntax, completion, and live preview for `.slint` files. See [Slint dashboard](./slint-board-dashboard.md) |
+
+⚠️ Do not install the old **Rust** extension (`rust-lang.rust`) or **crates** (`serayuzgur.crates`). Both are deprecated. The old Rust extension also conflicts with rust-analyzer.
+
+Install all of them from the terminal:
+
+```bash
+code --install-extension rust-lang.rust-analyzer
+code --install-extension vadimcn.vscode-lldb
+code --install-extension tamasfe.even-better-toml
+code --install-extension fill-labs.dependi
+code --install-extension usernamehw.errorlens
+```
+
+📌 **Share the list with your team.** Put this in `.vscode/extensions.json` in the project. VS Code then asks each person to install the missing extensions:
+
+```json
+{
+  "recommendations": [
+    "rust-lang.rust-analyzer",
+    "vadimcn.vscode-lldb",
+    "tamasfe.even-better-toml",
+    "fill-labs.dependi",
+    "usernamehw.errorlens"
+  ]
+}
+```
+
+Useful settings for `.vscode/settings.json`:
+
+```json
+{
+  "[rust]": {
+    "editor.defaultFormatter": "rust-lang.rust-analyzer",
+    "editor.formatOnSave": true
+  },
+  "rust-analyzer.check.command": "clippy"
+}
+```
+
+- `formatOnSave` runs `rustfmt` on each save.
+- `check.command: clippy` shows Clippy warnings while you type (see [Field tips](#field-tips)).
+
+💡 **Debug in 3 steps:** put a breakpoint (click left of the line number) → open `main.rs` → click **Debug** above `fn main()`. rust-analyzer adds this button; CodeLLDB runs it. No `launch.json` is necessary.
+<!-- UNVERIFIED: needs a check on real hardware -->
 
 ---
 
