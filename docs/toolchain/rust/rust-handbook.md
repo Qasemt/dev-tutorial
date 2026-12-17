@@ -5,6 +5,8 @@ A desk reference to learn Rust step by step and to find a syntax or command fast
 > 📌 **Scope.** Host: Debian/Ubuntu x86_64. Tested with `rustc 1.99.0`, `cargo 1.99.0`, edition `2024`.
 > All `rust` examples on this page compile with that version.
 > The text follows Simplified Technical English (ASD-STE100) at about 80%: short sentences, one instruction per step, active voice.
+>
+> 🔤 **Placeholders.** In a command, `<UPPER_CASE>` is a value that you replace — for example `<CRATE>` is a crate name. A name such as `my_app` or `serde` is an example only, with the word *Example* in front of it.
 
 **Contents**
 
@@ -89,8 +91,8 @@ Do not skip ownership (week 2). All the other topics use it.
 | :--- | :--- |
 | `rustup update` | Update all installed toolchains |
 | `rustup show` | Show the active toolchain and installed targets |
-| `rustup toolchain install nightly` | Install the nightly toolchain |
-| `rustup override set nightly` | Use nightly in the current directory only |
+| `rustup toolchain install <CHANNEL>` | Install one more toolchain. `<CHANNEL>` is `stable`, `beta`, `nightly`, or a version such as `1.99`. Example: `rustup toolchain install nightly` |
+| `rustup override set <CHANNEL>` | Use that toolchain in the current directory only. Example: `rustup override set nightly` |
 | `rustup target add <TARGET>` | Add a cross-compile target (see [Cross-compile](#cross-compile)) |
 | `rustup target list --installed` | List the installed targets |
 | `rustup doc --book` | Open the Book offline |
@@ -199,18 +201,18 @@ Use Cargo for all work. Do not call `rustc` directly in a project.
 
 | Command | What it does |
 | :--- | :--- |
-| `cargo new my_app` | Make a new binary project |
-| `cargo new --lib my_lib` | Make a new library project |
+| `cargo new <NAME>` | Make a new binary project in a new folder `<NAME>`. Example: `cargo new my_app` makes `my_app/` |
+| `cargo new --lib <NAME>` | Make a new library project. Example: `cargo new --lib my_lib` |
 | `cargo check` | Find compile errors fast. It does not make a binary |
 | `cargo build` | Build a debug binary in `target/debug/` |
 | `cargo build --release` | Build an optimized binary in `target/release/` |
 | `cargo run` | Build, then run |
-| `cargo run -- --port 8080` | Send arguments after `--` to your program |
+| `cargo run -- <ARGS>` | Send `<ARGS>` to **your program**, not to Cargo. Everything after `--` goes to the program. Example: `cargo run -- --port 8080` (if your program has a `--port` option) |
 | `cargo test` | Run all tests |
 | `cargo clippy` | Run the linter. Read its advice — it teaches idiomatic Rust |
 | `cargo fmt` | Format all code |
-| `cargo add serde --features derive` | Add a dependency to `Cargo.toml` |
-| `cargo remove serde` | Remove a dependency |
+| `cargo add <CRATE>` | Add the crate `<CRATE>` to `[dependencies]` in `Cargo.toml`. Example: to add `serde` with its `derive` feature: `cargo add serde --features derive` |
+| `cargo remove <CRATE>` | Remove the crate `<CRATE>` from `Cargo.toml`. Example: you no longer need `serde`, so remove it: `cargo remove serde` |
 | `cargo update` | Update `Cargo.lock` within the version ranges |
 | `cargo tree` | Show the dependency tree |
 | `cargo doc --open` | Build docs for your code and all dependencies, then open them |
@@ -218,16 +220,16 @@ Use Cargo for all work. Do not call `rustc` directly in a project.
 
 ✅ Daily loop: `cargo check` → `cargo clippy` → `cargo test` → `cargo fmt`.
 
-A minimal `Cargo.toml`:
+A minimal `Cargo.toml`. In this example the project is `my_app`, and it uses one crate, `serde` (JSON and other formats). Change both to your own:
 
 ```toml
 [package]
-name = "my_app"
+name = "my_app"   # your project name
 version = "0.1.0"
 edition = "2024"
 
 [dependencies]
-serde = { version = "1", features = ["derive"] }
+serde = { version = "1", features = ["derive"] }   # example dependency
 
 [profile.release]
 strip = true   # remove symbols: smaller binary
@@ -900,7 +902,7 @@ mod tests {
 | Command | What it does |
 | :--- | :--- |
 | `cargo test` | Run unit, integration, and doc tests |
-| `cargo test adds` | Run only tests with `adds` in the name |
+| `cargo test <FILTER>` | Run only the tests whose name contains `<FILTER>`. Example: `cargo test adds` runs `adds_two_numbers` from the sample above |
 | `cargo test -- --nocapture` | Show `println!` output from passing tests |
 | `cargo test --release` | Run tests with optimizations |
 
@@ -1306,7 +1308,7 @@ Build on the x86_64 host, then copy the binary to the board. Install the matchin
    ```
    <!-- UNVERIFIED: needs a check on real hardware -->
 
-5. Find the binary in `target/aarch64-unknown-linux-gnu/release/my_app`. Copy it to the board with `scp`.
+5. Find the binary in `target/aarch64-unknown-linux-gnu/release/<NAME>`. `<NAME>` is the `name` in your `Cargo.toml` (example: `my_app`). Copy it to the board with `scp`.
 
 ⚠️ **The step people miss: glibc version.** The `-gnu` targets link against the host's glibc. If the board has an older glibc, the binary fails with `version 'GLIBC_2.xx' not found`. Two fixes:
 
@@ -1469,7 +1471,7 @@ strip = true
 
 ⚠️ With `panic = "abort"`, a panic in a thread stops the whole process, and `catch_unwind` does not work.
 
-**14. A crash on the board.** Run the program with `RUST_BACKTRACE=1` to see the full call stack of a panic:
+**14. A crash on the board.** Run the program with `RUST_BACKTRACE=1` to see the full call stack of a panic. Example for a binary named `my_app`:
 
 ```bash
 RUST_BACKTRACE=1 ./my_app
