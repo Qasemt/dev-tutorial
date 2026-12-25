@@ -328,6 +328,41 @@ fn main() {
 
 </details>
 
+### Block value or `return`?
+
+These two look the same, but they do different things:
+
+| Code | What it does |
+| :--- | :--- |
+| `value` (no `;`, last line of a block) | Gives the value of **that block**. The function continues after the block |
+| `return value;` | Leaves **the whole function** immediately, also from inside a block |
+| `value;` | Discards the value. The block gives `()` ("nothing") |
+
+The body of a function is also a block. Thus the last expression of the body is the return value of the function.
+
+```rust
+fn describe(n: i32) -> String {
+    let size = {
+        if n < 0 {
+            return String::from("negative"); // leaves describe()
+        }
+        if n < 10 { "small" } else { "big" } // value of the block: goes into `size`
+    };
+    // The block is complete, but the function continues here
+    format!("{n} is {size}") // last expression of the body: the return value
+}
+
+fn main() {
+    println!("{}", describe(-1)); // negative
+    println!("{}", describe(5)); // 5 is small
+    println!("{}", describe(50)); // 50 is big
+}
+```
+
+✅ Use `return` only to leave early. `return x;` on the last line also works, but `cargo clippy` gives the warning `needless_return`.
+
+⚠️ A `;` after the last expression is a common mistake. The compiler gives `E0308` (mismatched types) and tells you to remove the semicolon.
+
 ---
 
 <a id="ownership"></a>
@@ -1136,6 +1171,99 @@ fn main() {
 📌 Common pairs: `Rc<RefCell<T>>` in one thread, `Arc<Mutex<T>>` in many threads.
 
 📦 For async I/O (network servers, many connections), the common runtime is [`tokio`](https://docs.rs/tokio). Learn threads first.
+
+### `Arc`: one value, many owners
+
+Usually, a value has one owner. `Arc<T>` (*Atomically Reference Counted*) lets many owners share one value, also between threads.
+
+**`Arc::clone` does not copy the value.** It creates another pointer to the same allocation and adds 1 to the strong reference count:
+
+```text
+a ──┐
+    ├──►  [ strong count: 2 | value ]
+b ──┘
+```
+
+```rust
+use std::sync::Arc;
+
+fn main() {
+    let a = Arc::new(vec![0u8; 100_000_000]); // 100 MB, one time in RAM
+    let b = Arc::clone(&a); // a new pointer, not a new 100 MB
+
+    println!("{}", Arc::ptr_eq(&a, &b)); // true: the same allocation
+    println!("{}", Arc::strong_count(&a)); // 2
+
+    drop(b);
+    println!("{}", Arc::strong_count(&a)); // 1
+} // `a` goes away, the count is 0, and the memory becomes free
+```
+
+What `clone()` does depends on the type:
+
+| Type | `clone()` copies |
+| :--- | :--- |
+| `Vec<T>`, `String` | All the data |
+| `Arc<T>`, `Rc<T>` | Only the pointer, and adds 1 to the count |
+
+- 🔑 **Strong** = an owner. The value stays in memory while the strong count is more than 0.
+- 🪶 **Weak** (`Arc::downgrade(&a)`) = not an owner. Call `upgrade()` to get an `Option<Arc<T>>`: it is `None` if the value is gone.
+- 🐍 If you know Python: read `let b = Arc::clone(&a);` as `b = a`.
+- ⚡ A clone is cheap (it changes one counter). In a very hot loop, borrow with `&` instead.
+
+💡 `a.clone()` and `Arc::clone(&a)` do the same thing. The second form shows the reader that only the pointer is copied.
+
+### Load one time, then share
+
+`Arc<Mutex<Option<...>>>` code looks difficult the first time. This is a frequent pattern: make an expensive value on the first call, and give the same value to all later callers. It uses the block value, `return`, `Arc`, and `Mutex` together.
+
+```rust
+use std::sync::{Arc, Mutex};
+
+struct Model {
+    runs: u32,
+}
+
+fn load_model() -> Result<Model, String> {
+    println!("loading..."); // printed one time only
+    Ok(Model { runs: 0 })
+}
+
+struct App {
+    model: Mutex<Option<Arc<Mutex<Model>>>>, // None = not loaded yet
+}
+
+impl App {
+    fn model(&self) -> Result<Arc<Mutex<Model>>, String> {
+        let model = {
+            let mut slot = self.model.lock().unwrap();
+            if let Some(model) = slot.as_ref() {
+                return Ok(Arc::clone(model)); // loaded before: leave the function
+            }
+            let model = Arc::new(Mutex::new(load_model()?)); // on error: leave the function
+            *slot = Some(Arc::clone(&model)); // one owner stays in the App
+            model // value of the block: the other owner
+        }; // `slot` goes away here, and the lock opens
+        println!("ready"); // slow work here does not hold the lock
+        Ok(model)
+    }
+}
+
+fn main() {
+    let app = App { model: Mutex::new(None) };
+    let first = app.model().unwrap();
+    let second = app.model().unwrap();
+
+    first.lock().unwrap().runs += 1;
+    println!("{}", second.lock().unwrap().runs); // 1: the same model
+}
+```
+
+- `slot` is the lock guard. `*slot` is the value **inside** the `Mutex`, so `*slot = ...` replaces that value.
+- Without `Arc::clone`, `Some(model)` moves `model` into the slot, and the next line gives `E0382`: the value has moved, you cannot use it again.
+- You create the `Mutex` one time, but you call `lock()` for each use. The lock opens when the guard goes away. There is no `unlock()` call.
+
+⚠️ Do not lock the same `Mutex` again in one thread while you hold its guard. The thread can stop forever (deadlock) or panic, and the compiler does not find this error.
 
 ---
 
